@@ -1,857 +1,352 @@
 # AGENTS.md — Stash Android TV Application
 
-## 1. Purpose
+## 1. Purpose & Core Directives
 
-This document defines the global engineering instructions for AI coding agents working on the **Stash Android TV Application (StashTvApp)**.
+This document defines the global engineering instructions, codebase structure, system architecture, and operating rules for AI coding agents working on the **Stash Android TV Application (`StashTvApp`)**.
 
-All AI agents MUST follow these instructions when analyzing, implementing, refactoring, debugging, or testing code.
+All AI agents MUST follow these instructions when analyzing, implementing, refactoring, debugging, or testing code within this repository.
 
 ### Primary Objectives
 
-1. Maintain a stable, responsive Android TV and Amazon Fire TV experience.
-2. Preserve existing working functionality.
-3. Follow the established architecture and coding conventions.
-4. Prioritize D-Pad navigation, focus behavior, and TV usability.
-5. Ensure compatibility with the Stash GraphQL API.
-6. Produce maintainable, testable Kotlin code.
-7. Avoid unnecessary dependencies, abstractions, and rewrites.
+1. **TV-First Experience**: Maintain a smooth, responsive, 100% remote-controllable UI for Android TV and Amazon Fire TV devices.
+2. **Preserve Working Functionality**: Never break or delete existing functionality, screen routes, or working features.
+3. **Architectural Consistency**: Adhere strictly to the established Clean Architecture + MVVM + Unidirectional Data Flow pattern.
+4. **Focus & Remote Navigation**: Ensure D-Pad navigation, initial focus, focus indicators, and focus restoration behave predictably across all screens.
+5. **GraphQL Schema Fidelity**: Maintain accurate integration with the Stash GraphQL server, supporting pagination, saved filter dynamic transformation, and tag updates.
+6. **Idiomatic Kotlin & Jetpack Compose**: Write clean, testable, coroutine-based Kotlin code utilizing TV Material 3 components.
 
-**Core principle: Make the smallest correct change that fully solves the requested problem.**
+**Core Principle: Make the smallest correct change that fully solves the requested task while respecting existing architecture.**
 
 ---
 
-## 2. Project Information
+## 2. Project Specification & Tech Stack
+
+### Project Configuration
 
 | Property | Value |
 |---|---|
-| Application | Stash TV App |
-| Package | `com.kb2.stashtvapp` |
-| Platforms | Android TV / Amazon Fire TV |
-| Minimum SDK | 28 |
-| Target SDK | 35 |
-| Java Target | 17 |
-| Gradle | 8.10.2 |
-| UI Framework | Jetpack Compose for TV |
-| Dependency Injection | Hilt |
-| GraphQL Client | Apollo Kotlin 3 |
-| Media Playback | AndroidX Media3 ExoPlayer |
-| Image Loading | Coil |
-| Backend | Stash GraphQL Server |
+| Application Name | Stash TV App (`stashtvapp`) |
+| Package Name | `com.kb2.stashtvapp` |
+| Target Devices | Android TV / Amazon Fire TV (16:9 Widescreen Displays) |
+| Minimum SDK | `28` (Android 9.0) |
+| Target / Compile SDK | `35` (Android 15) |
+| Java / JVM Toolchain | Java 17 |
+| Gradle Version | `8.10.2` |
+| Build Tooling | Android Gradle Plugin + Kotlin KSP + Apollo Kotlin 3 Plugin |
 
-### Backend Configuration
+### Core Tech Stack
 
-Development endpoint:
+- **UI Framework**: Jetpack Compose for TV (`androidx.tv.material3`, `androidx.tv.material`)
+- **Navigation**: Jetpack Navigation Compose (`androidx.navigation.compose`)
+- **Dependency Injection**: Hilt (`dagger.hilt.android`, `@HiltAndroidApp`, `@AndroidEntryPoint`)
+- **Asynchronous & Flow**: Kotlin Coroutines & `StateFlow` / `SharedFlow`
+- **GraphQL Engine**: Apollo Kotlin 3 (`com.apollographql.apollo3`) with raw HTTP POST fallback (`HttpURLConnection`)
+- **Media Playback**: AndroidX Media3 ExoPlayer (`androidx.media3.exoplayer`, `androidx.media3.ui`)
+- **Image Loading**: Coil Compose (`coil.compose.AsyncImage`)
+- **Serialization**: Kotlinx Serialization (`kotlinx.serialization.json`)
+- **System Theme / Splash**: AndroidX Core SplashScreen (`androidx.core.splashscreen`)
 
-`http://192.168.1.19:9999/graphql`
+### Backend Server Configuration
 
-This address is environment-specific.
+- **Default Endpoint**: `http://192.168.1.19:9999/graphql`
+- **Base Media URL**: `http://192.168.1.19:9999`
+- **Relative Path Resolution**: All relative media paths returned by Stash (streams, previews, screenshots) are converted to absolute URLs using `.toFullUrl()`:
+  ```kotlin
+  private fun String?.toFullUrl(): String {
+      if (this == null) return ""
+      if (startsWith("http")) return this
+      return "$baseUrl$this"
+  }
+  ```
 
-Agents MUST NOT:
-
-- Hardcode additional backend addresses.
-- Change the existing endpoint without authorization.
-- Expose API keys, authentication tokens, or credentials in logs.
-- Introduce unnecessary network configuration changes.
-
-Prefer the project's existing configuration mechanism.
-
----
-
-## 3. Agent Operating Rules
-
-### 3.1 Before Writing Code
-
-Every agent MUST:
-
-1. Understand the user's requested change.
-2. Inspect the relevant existing files.
-3. Identify the affected UI, ViewModel, repository, and data-source components.
-4. Search for reusable implementations already present.
-5. Identify possible regressions.
-6. Check related GraphQL operations and generated Apollo types when applicable.
-7. Develop a minimal implementation plan.
-
-Do not assume a method, class, GraphQL field, or dependency exists without checking.
-
-### 3.2 During Implementation
-
-- Follow existing naming and package conventions.
-- Prefer modifying existing components over creating duplicates.
-- Keep composables focused on presentation.
-- Keep business logic out of composables.
-- Use ViewModels for screen state and user actions.
-- Use repositories for data operations.
-- Use data sources for API communication.
-- Keep changes scoped to the requested feature.
-- Preserve existing public interfaces unless changes are necessary.
-- Avoid unrelated formatting or refactoring.
-- Do not silently remove existing features.
-
-### 3.3 After Implementation
-
-Agents MUST:
-
-1. Review the complete code diff.
-2. Check imports and unresolved references.
-3. Run relevant compilation or tests when tools are available.
-4. Validate affected GraphQL operations.
-5. Check for focus-navigation regressions.
-6. Report what changed and what was verified.
-
-Never claim that a build or test passed unless it was actually executed.
+*Agents MUST NOT hardcode new backend addresses or alter existing server URL handling without explicit authorization.*
 
 ---
 
-## 4. Application Architecture
+## 3. System Architecture
 
-Follow the existing layered architecture.
+The application implements a layered architecture following Clean Architecture and MVVM principles with Unidirectional Data Flow (UDF).
 
 ```text
-Compose TV UI
-      |
-      v
-ViewModel
-      |
-      v
-Repository Interface
-      |
-      v
-Repository Implementation
-      |
-      v
-StashGraphQLDataSource
-      |
-      v
-Apollo GraphQL / HTTP
-      |
-      v
-Stash Server
++-------------------------------------------------------------------------+
+|                              PRESENTATION LAYER                         |
+|                                                                         |
+|   MainActivity (Single Activity Host) -> App (NavHost & Screen Router)  |
+|                                     |                                   |
+|   +---------------------------------+-------------------------------+   |
+|   | DashboardScreen / HomeScreen / SceneDetailsScreen / VideoPlayer |   |
+|   | (Jetpack Compose TV Material 3 & Remote Focus Management)       |   |
+|   +---------------------------------+-------------------------------+   |
++-------------------------------------|-----------------------------------+
+                                      | State Collection & Actions
+                                      v
++-------------------------------------------------------------------------+
+|                              VIEWMODEL LAYER                            |
+|                                                                         |
+|   @HiltViewModel Classes (e.g. HomeScreenViewModel, SearchScreenVM)     |
+|   - Exposes immutable StateFlow<UiState> to the UI                      |
+|   - Combines multiple domain flows via viewModelScope                   |
+|   - Handles UI intents and triggers repository calls                    |
++-------------------------------------|-----------------------------------+
+                                      | Domain Requests / Flows
+                                      v
++-------------------------------------------------------------------------+
+|                               REPOSITORY LAYER                          |
+|                                                                         |
+|   SceneRepository (Interface) <--- SceneRepositoryImpl (Singleton)     |
+|   - Manages domain entities (Scene, Performer, Studio, HomeSection)     |
+|   - Handles data mapping, frontPageContent dynamic section layout       |
+|   - Coordinates API requests, local prefs, and cached data readers      |
++-------------------------------------|-----------------------------------+
+                                      | GraphQL Operations / Local Storage
+                                      v
++-------------------------------------------------------------------------+
+|                            DATA SOURCE & API LAYER                      |
+|                                                                         |
+|   +-------------------------------+   +-----------------------------+   |
+|   |   StashGraphQLDataSource      |   |      PreferenceManager      |   |
+|   | - Apollo Client 3 (Queries)   |   | - SharedPreferences         |   |
+|   | - HttpURLConnection Fallback  |   |   ("stash_prefs")           |   |
+|   |   (Raw GraphQL Mutations)     |   |                             |   |
+|   +-------------------------------+   +-----------------------------+   |
++-------------------------------------|-----------------------------------+
+                                      v
+                         Stash GraphQL Server (Port 9999)
 ```
 
-### UI Layer
+### Architectural Component Responsibilities
 
-Responsibilities:
+#### 1. Presentation Layer (`com.kb2.stashtvapp.presentation`)
+- **`MainActivity`**: Single Activity annotated with `@AndroidEntryPoint`. Sets up `installSplashScreen()`, `StashAppTheme`, surface background, and mounts the `App()` root composable.
+- **`App` Composable**: Host for Jetpack Compose `NavHost`. Defines routes and manages screen transitions and backstack focus behavior via `isComingBackFromDifferentScreen`.
+- **Screens**: Screen composables (e.g. `HomeScreen`, `SearchScreen`, `SceneDetailsScreen`, `VideoPlayerScreen`). Responsible purely for UI rendering, D-Pad focus handling, and rendering `Loading`, `Error`, or `Ready` states.
+- **TV Controls & Focus**: Manages initial focus (`focusOnInitialVisibility()`), hover previews (3-second delay), focus indication (1.05x scale), and D-Pad key events.
 
-- Render UI state.
-- Handle user interaction.
-- Manage focus and TV navigation.
-- Trigger ViewModel actions.
-- Display loading, empty, and error states.
+#### 2. ViewModel Layer (`com.kb2.stashtvapp.presentation.screens.*`)
+- Annotated with `@HiltViewModel`.
+- Injects `SceneRepository` using Dagger/Hilt.
+- Exposes immutable UI state wrapped in sealed interfaces (e.g., `HomeScreenUiState.Loading`, `HomeScreenUiState.Ready`).
+- Transforms and aggregates data streams using `combine()`, `map()`, and `stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = ...)`.
 
-Do not perform GraphQL requests directly inside composables.
+#### 3. Domain Entity Layer (`com.kb2.stashtvapp.data.entities`)
+Contains pure Kotlin domain data classes detached from GraphQL API specifics:
+- `Scene`, `SceneDetails`, `SceneList`, `HomeSection`
+- `Performer`, `PerformerDetails`
+- `Studio`, `StudioDetails`
+- `SearchResult` (scenes, performers, studios, tags)
+- `SceneCategory`, `SceneCategoryDetails`, `SceneCategoryList`
+- `SceneCast`, `SceneReviewsAndRatings`
 
-### ViewModel Layer
+#### 4. Repository Layer (`com.kb2.stashtvapp.data.repositories`)
+- **`SceneRepository`**: Interface declaring data streams and suspend functions for fetching, filtering, searching, and mutating app data.
+- **`SceneRepositoryImpl`**: Singleton implementation. Parses dynamic `frontPageContent` from Stash UI config to build custom home screen sections (saved filters, recommendations, positions tags), translates domain queries into GraphQL filters, and handles fallback data.
 
-Use:
+#### 5. Data Source Layer (`com.kb2.stashtvapp.data.repositories.StashGraphQLDataSource`)
+- **Apollo Kotlin 3 Client**: Executes strongly-typed queries (`FindScenesQuery`, `FindSceneQuery`, `FindPerformersQuery`, `FindStudiosQuery`, `SearchScenesQuery`, etc.) generated from `.graphql` files in `src/main/graphql`.
+- **Raw GraphQL HTTP Fallback**: Executes string payload mutations over `HttpURLConnection` when dynamic schema mutations or scalar updates are required (e.g. `sceneAddPlay`, `SceneUpdate` for rating/tags, `TagCreate`).
+- **`PreferenceManager`**: Encapsulates `SharedPreferences` (`stash_prefs`) for persisting local settings (such as selected featured studio IDs).
 
-- `@HiltViewModel`
-- `StateFlow`
-- Kotlin coroutines
-- `combine` when multiple streams need aggregation
-- `collectAsStateWithLifecycle()` from the UI
-
-ViewModels SHOULD expose a consistent screen state and clearly named actions.
-
-Prefer immutable UI state.
-
-### Repository Layer
-
-Repositories coordinate application data operations.
-
-- Keep API implementation details hidden from UI code.
-- Reuse existing repository interfaces.
-- Handle mapping between API responses and application models.
-- Preserve established error-handling patterns.
-
-### Data Source Layer
-
-`StashGraphQLDataSource` is responsible for communicating with the Stash API.
-
-Use Apollo Kotlin 3 for supported GraphQL operations.
-
-The existing raw GraphQL HTTP fallback may be used for operations that cannot reasonably be handled through the current Apollo setup.
-
-Do not introduce raw HTTP implementations merely to avoid updating a GraphQL operation.
+#### 6. Dependency Injection (`com.kb2.stashtvapp.di`)
+- Uses Hilt for dependency injection.
+- `@HiltAndroidApp` on `StashTvApplication`.
+- `NetworkModule`: Installed in `SingletonComponent`. Provides the singleton `ApolloClient` instance configured with the Stash server URL.
 
 ---
 
-## 5. Stash GraphQL Rules
-
-### 5.1 Pagination
-
-Stash's `findScenes` operation does not accept `per_page: -1` in the current project configuration.
-
-For scene requests, use:
-
-```kotlin
-FindFilterType(
-    per_page = Optional.present(200)
-)
-```
-
-This avoids the default 25-item result limit.
-
-**Important:** A page size of 200 is not equivalent to fetching every matching scene.
-
-When complete results are required:
-
-- Fetch subsequent pages.
-- Stop when the returned result count or pagination metadata indicates completion.
-- Avoid unbounded concurrent requests.
-- Prevent duplicate results.
-- Respect cancellation.
-
-For UI carousels, fetch only as many results as the screen needs when possible.
-
-Never apply `per_page: -1` to `findScenes`.
-
-### 5.2 Saved Filters
-
-Stash saved filters may contain:
-
-- `find_filter`
-- `object_filter`
-- Filter mode
-- Sorting and pagination settings
-
-Agents MUST preserve both the generic search criteria and scene-specific filter criteria when implementing saved-filter functionality.
-
-Do not assume that `find_filter` alone represents the complete saved filter.
-
-### 5.3 Object Filter Conversion
-
-The project contains:
-
-`convertObjectFilterToSceneFilter()`
-
-This function maps saved-filter JSON into `SceneFilterType`.
-
-Preserve support for:
-
-**Multi-value and hierarchical criteria**
-
-- Performers
-- Tags
-- Studios
-- Groups
-- Galleries
-
-Expected structures may include:
-
-```json
-{
-  "items": [
-    {"id": "123", "label": "Example"}
-  ],
-  "excluded": []
-}
-```
-
-Convert to the appropriate GraphQL filter representation.
-
-**EXCLUDES handling**
-
-The current compatibility logic normalizes certain `EXCLUDES` structures into supported include/exclude fields.
-
-Do not change this conversion without checking the actual Stash schema and testing include/exclude behavior.
-
-**Boolean and string criteria**
-
-Normalize wrapped values such as:
-
-```json
-{"value": true}
-```
-
-and:
-
-```json
-{"value": "true"}
-```
-
-into the scalar representation expected by the specific GraphQL field.
-
-Do not convert every string boolean indiscriminately; follow the target field's schema type.
-
-### 5.4 GraphQL Schema Compatibility
-
-Before modifying GraphQL operations:
-
-1. Inspect existing `.graphql` definitions.
-2. Inspect relevant Apollo-generated types.
-3. Verify field names and input types against the project's configured Stash schema.
-4. Update operations when necessary.
-5. Regenerate Apollo sources.
-6. Compile affected Kotlin code.
-
-Never invent GraphQL fields or enum values.
-
-### 5.5 Scene Tag Updates
-
-Stash `sceneUpdate` with `tag_ids` replaces the scene's complete tag association.
-
-When adding or removing tags:
-
-1. Read the existing scene tag IDs.
-2. Preserve unrelated tags.
-3. Apply only the requested additions or removals.
-4. Remove duplicate IDs.
-5. Submit the complete updated list.
-
-Never replace all scene tags with only the newly selected tags.
-
-Consider stale-data and concurrent-update risks when reading and updating tags.
-
-### 5.6 GraphQL Error Handling
-
-Agents MUST handle:
-
-- Network failures
-- Authentication failures
-- GraphQL errors
-- Empty results
-- Invalid responses
-- Server unavailability
-- Request cancellation
-
-Do not swallow exceptions silently.
-
-Do not log sensitive response payloads or credentials.
-
----
-
-## 6. Android TV UI Standards
-
-The application is TV-first, not mobile-first.
-
-All UI changes must be designed for remote-control interaction.
-
-### 6.1 Landscape Layout
-
-The target display is widescreen 16:9.
-
-Scene thumbnails and video preview cards SHOULD use:
-
-```kotlin
-Modifier.aspectRatio(16f / 9f)
-```
-
-with:
-
-```kotlin
-ContentScale.Crop
-```
-
-Do not stretch images.
-
-Use portrait aspect ratios only when the content or existing screen design explicitly requires them.
-
-Maintain appropriate spacing and safe margins for TV displays.
-
-### 6.2 D-Pad Navigation
-
-Every interactive element MUST support appropriate remote navigation.
-
-Required inputs:
-
-- UP
-- DOWN
-- LEFT
-- RIGHT
-- CENTER / ENTER
-- BACK
-
-Focus navigation must be predictable.
-
-Agents MUST verify:
-
-- Focus moves between adjacent items.
-- Focus remains visible.
-- Focus does not become trapped.
-- Focus returns to a meaningful element after closing dialogs.
-- Focus is restored when returning from detail screens where appropriate.
-- Off-screen focused elements scroll into view.
-- Back navigation follows the existing navigation structure.
-
-### 6.3 Focus Styling
-
-Default focused-card scale:
-
-```kotlin
-focusedScale = 1.05f
-```
-
-Default focus border:
-
-```kotlin
-BorderStroke(
-    2.dp,
-    MaterialTheme.colorScheme.onSurface
-)
-```
-
-Use the existing TV Material 3 focus APIs.
-
-These are design defaults, not universal requirements for every control.
-
-Avoid applying focus scale to elements where scaling causes clipping, overlapping, or layout instability.
-
-### 6.4 Initial Focus
-
-When entering a screen, initial focus should move to the first meaningful interactive element.
-
-Use the existing `focusOnInitialVisibility()` behavior where appropriate.
-
-Do not request focus repeatedly during recomposition.
-
-Avoid focus loops caused by state updates.
-
-### 6.5 Focus Preservation
-
-When updating lists:
-
-- Use stable item keys.
-- Preserve focus where possible.
-- Avoid recreating the entire list unnecessarily.
-- Restore focus to a nearby valid item if the previously focused item disappears.
-
-This is especially important for:
-
-- Home sections
-- Scene grids
-- Search results
-- Saved filters
-- Favorites
-- Watch Later
-
-### 6.6 Text Input
-
-Never place `BasicTextField` inside a clickable parent `Surface(onClick = ...)` when the parent may intercept keyboard confirmation.
-
-Use a non-clickable container:
-
-```kotlin
-Box(
-    modifier = Modifier
-        .background(backgroundColor)
-        .border(borderStroke)
-) {
-    BasicTextField(...)
-}
-```
-
-Preserve correct behavior for:
-
-- D-Pad CENTER
-- ENTER
-- Soft keyboard confirmation
-- Back navigation
-- Focus transitions
-
----
-
-## 7. Video Playback Standards
-
-The project uses AndroidX Media3 ExoPlayer.
-
-### 7.1 Playback Components
-
-Existing implementations include:
-
-- `rememberPlayer`
-- `PlayerSurface`
-- `VideoPreviewPlayer`
-- `VideoPlayerScreen`
-
-Reuse existing player abstractions before creating new ones.
-
-### 7.2 Video Previews
-
-Background previews begin after a focus delay of:
-
-```kotlin
-delay(3_000L)
-```
-
-Requirements:
-
-- Cancel the pending preview when focus moves away.
-- Avoid starting multiple competing previews.
-- Release or reuse player resources appropriately.
-- Prevent unnecessary playback during rapid D-Pad navigation.
-- Respect lifecycle changes.
-
-### 7.3 Player Controls
-
-Player controls automatically hide after three seconds of inactivity:
-
-```kotlin
-rememberVideoPlayerState(
-    hideSeconds = 3
-)
-```
-
-Requirements:
-
-- Remote interaction should reveal controls.
-- Focused controls must remain usable.
-- Seeking must work with the remote.
-- Playback state must remain synchronized with UI state.
-- Player resources must be released appropriately.
-
-Do not hide controls while the user is actively interacting with them.
-
-### 7.4 Playback Error Handling
-
-Handle:
-
-- Invalid media URLs
-- Network interruptions
-- Unsupported formats
-- Player initialization errors
-- Media source failures
-
-Show meaningful errors without crashing the application.
-
----
-
-## 8. Image Loading and Caching
-
-Use Coil Compose for image loading.
-
-Preferred components:
-
-- `AsyncImage`
-- `ImageRequest.Builder`
-
-Requirements:
-
-- Use the existing image-loading configuration.
-- Preserve image aspect ratios.
-- Use appropriate loading placeholders when available.
-- Handle failed image requests.
-- Avoid unnecessary reloads during recomposition.
-- Avoid decoding unnecessarily large images for small cards.
-
-Do not introduce another image-loading library without a clear requirement.
-
----
-
-## 9. Performance Requirements
-
-Android TV and Fire TV devices may have limited CPU and memory resources.
-
-Performance is a priority.
-
-### Compose Performance
-
-- Avoid unnecessary recompositions.
-- Use stable keys in lazy lists.
-- Use `remember` for appropriate local calculations.
-- Use `derivedStateOf` when it provides a measurable or clear state-management benefit.
-- Avoid expensive calculations inside composables.
-- Avoid launching network operations from ordinary recomposition.
-- Keep large lists lazy.
-
-### Networking
-
-- Avoid duplicate GraphQL requests.
-- Reuse existing data-loading mechanisms.
-- Support cancellation for obsolete requests.
-- Avoid fetching full datasets when a page is sufficient.
-- Avoid blocking the main thread.
-
-### Video and Images
-
-- Avoid multiple unnecessary ExoPlayer instances.
-- Release media resources when no longer required.
-- Avoid excessive image memory consumption.
-- Limit simultaneous previews.
-
-Do not optimize speculatively at the cost of code clarity. Prioritize demonstrated bottlenecks and obvious resource waste.
-
----
-
-## 10. State Management
-
-Use unidirectional data flow.
+## 4. Codebase Directory & File Structure
 
 ```text
-User Action
-    |
-    v
-ViewModel
-    |
-    v
-Repository
-    |
-    v
-Updated UI State
-    |
-    v
-Compose Rendering
+stashtvapp/src/main/
+├── graphql/
+│   └── com/kb2/stashtvapp/
+│       ├── Config.graphql             # UI Config & saved filter queries
+│       ├── Scenes.graphql             # Scene search, details & update mutations
+│       ├── Search.graphql             # Global search (performers, scenes, tags, groups)
+│       ├── Studios.graphql            # Studio list queries
+│       └── schema.graphqls            # Stash GraphQL schema definition
+│
+└── java/com/kb2/stashtvapp/
+    ├── MainActivity.kt                # Application entry point activity
+    ├── StashTvApplication.kt          # Hilt Application class
+    │
+    ├── di/
+    │   └── NetworkModule.kt           # Provides ApolloClient Singleton
+    │
+    ├── data/
+    │   ├── entities/                  # Core domain models (Scene, Performer, Studio, etc.)
+    │   ├── models/                    # Data transfer objects & response wrappers
+    │   ├── local/
+    │   │   └── PreferenceManager.kt   # Local SharedPreferences manager
+    │   ├── repositories/
+    │   │   ├── SceneRepository.kt     # Main Repository Interface
+    │   │   ├── SceneRepositoryImpl.kt # Main Repository Implementation
+    │   │   ├── StashGraphQLDataSource.kt # Apollo & raw HTTP API client
+    │   │   ├── SceneDataSource.kt     # Supplementary data sources
+    │   │   ├── SceneCategoryDataSource.kt
+    │   │   ├── SceneCastDataSource.kt
+    │   │   ├── TvDataSource.kt
+    │   │   └── CachedDataReader.kt
+    │   └── util/
+    │       ├── AssetReader.kt
+    │       └── StringConstants.kt
+    │
+    ├── presentation/
+    │   ├── App.kt                     # NavHost routing configuration
+    │   │
+    │   ├── common/                    # Shared Compose UI components
+    │   │   ├── PosterCard.kt          # Standard poster card component
+    │   │   ├── PosterImage.kt         # Image loading helper card
+    │   │   ├── SceneCard.kt           # Full scene card with video preview
+    │   │   ├── SceneCardSimple.kt     # Simplified scene item card
+    │   │   ├── SceneRow.kt            # Horizontal scrollable scene row
+    │   │   ├── VideoPreviewPlayer.kt  # Card background video preview player
+    │   │   ├── Error.kt               # Generic error screen state UI
+    │   │   └── Loading.kt             # Generic loading screen state UI
+    │   │
+    │   ├── screens/
+    │   │   ├── Screens.kt             # Navigation route enum & helper functions
+    │   │   ├── dashboard/             # Top bar navigation & main screen container
+    │   │   ├── home/                  # Home screen, hero carousels & sections
+    │   │   ├── favourites/            # Favorites screen & scene filter chips
+    │   │   ├── categories/            # Categories list & category scene list
+    │   │   ├── scenes/                # Scene grid, details, cast list & ratings
+    │   │   ├── performers/            # Performer list & performer details
+    │   │   ├── studios/               # Studio list & studio details
+    │   │   ├── search/                # Universal search screen (debounce search)
+    │   │   ├── profile/               # User profile, accounts, settings & history
+    │   │   └── videoPlayer/           # ExoPlayer video playback screen & controls
+    │   │
+    │   ├── theme/                     # App colors, typography, focus styles & theme
+    │   └── utils/                     # BringIntoView, modifiers, padding & background utils
+    │
+    └── tvmaterial/                    # TV-custom Material 3 components (Dialogs, Shapes)
 ```
-
-### Requirements
-
-- Prefer immutable UI state.
-- Expose observable state using `StateFlow`.
-- Keep persistent screen state in the ViewModel.
-- Keep transient presentation state local when appropriate.
-- Avoid duplicating the same state in multiple layers.
-- Prevent outdated asynchronous responses from overwriting newer results.
-
-### Optimistic Updates
-
-Optimistic updates are allowed when appropriate.
-
-Required behavior:
-
-1. Update the visible UI immediately.
-2. Perform the backend operation.
-3. Confirm success.
-4. Roll back or reconcile the UI if the operation fails.
-5. Show a meaningful error when necessary.
-
-Never leave the UI permanently inconsistent with the server after a failed mutation.
 
 ---
 
-## 11. Dependency Management
+## 5. Stash GraphQL Engine Rules
 
-Before adding a dependency:
+### 5.1 Pagination Standard
+- Stash's `findScenes` API does **not** accept `per_page: -1`.
+- When fetching scenes without explicit page limits, specify `per_page = 200`:
+  ```kotlin
+  FindFilterType(
+      per_page = Optional.present(200)
+  )
+  ```
+- Fetching 200 items is a page limit, not a complete fetch. When full datasets are required, paginate sequentially using `page` numbers until the returned list size is less than `per_page`.
+- For UI carousels and lists, request only the necessary item count to preserve device memory.
 
-1. Check whether an equivalent library already exists.
-2. Verify compatibility with the current SDK and Kotlin configuration.
-3. Prefer existing AndroidX, Compose, Hilt, Apollo, Coil, and Media3 dependencies.
-4. Explain why the new dependency is necessary.
+### 5.2 Dynamic Saved Filter Engine
+Stash saved filters contain UI section metadata (`find_filter`, `object_filter`, `mode`, `sort`, `direction`).
+- The repository provides `convertObjectFilterToSceneFilter()` to dynamically translate JSON saved filter payloads into Apollo `SceneFilterType`.
+- Multi-value criterion mappings must support `INCLUDES`, `EXCLUDES`, `INCLUDES_ALL`, and scalar boolean/string normalizations.
+- Both global search filters (`find_filter`) and scene-specific filters (`scene_filter`) MUST be preserved when parsing saved filters.
 
-Do not upgrade unrelated dependencies during feature development.
-
-Do not modify Gradle or version catalog files without a clear requirement.
-
----
-
-## 12. Testing and Validation
-
-Agents MUST choose validation appropriate to the change.
-
-### Kotlin Changes
-
-Compile the affected module.
-
-### GraphQL Changes
-
-- Generate Apollo sources.
-- Compile Kotlin.
-- Validate generated input/output types.
-- Test relevant filter transformations where possible.
-
-### UI Changes
-
-Check:
-
-- Initial focus
-- D-Pad navigation
-- Back behavior
-- Focus scaling
-- Scrolling
-- Loading state
-- Empty state
-- Error state
-
-### Playback Changes
-
-Check:
-
-- Play/pause
-- Seek
-- Control visibility
-- Back navigation
-- Resource cleanup
-- Playback failures
-
-### Regression Testing
-
-Any modification affecting shared components must consider all screens that reuse them.
-
-Do not assume that successful compilation proves runtime behavior is correct.
+### 5.3 Scene Tag Mutations
+Updating tags on a Stash scene (`sceneUpdate` with `tag_ids`) overrides the scene's full tag array.
+When adding or toggling a tag:
+1. Fetch existing scene details to obtain current `tag_ids`.
+2. Append or remove the target tag ID without discarding unrelated tags.
+3. Deduplicate tag IDs.
+4. Execute the update with the full tag list.
 
 ---
 
-## 13. Build Commands
+## 6. Android TV UI & Navigation Standards
 
-Use the available Gradle execution environment.
+### 6.1 Landscape Aspect Ratios
+- Primary display format is 16:9 widescreen.
+- Standard scene thumbnails and player previews must use:
+  ```kotlin
+  Modifier.aspectRatio(16f / 9f)
+  ```
+  with `ContentScale.Crop`.
+- Avoid stretching images.
 
-### Compile Kotlin
+### 6.2 D-Pad Navigation & Focus Management
+- Interactive UI components MUST respond to remote key inputs: `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `DPAD_CENTER` / `ENTER`, `BACK`.
+- **Default Focus Scale**: Focused cards scale to `1.05f` (`focusedScale = 1.05f`).
+- **Default Focus Visual**: `BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface)`.
+- **Focus Trap Avoidance**: Focus must never get trapped in a container without a clear exit path.
+- **Scroll Alignment**: Ensure focused items scroll into view automatically using `BringIntoViewIfChildrenAreFocused`.
+- **Initial Focus**: Screens must request initial focus on their primary interactive element once visible using `focusOnInitialVisibility()`. Avoid repeated focus requests during recompositions.
 
+### 6.3 Focus Restoration Across Screens
+- When navigating back from `SceneDetails` or `VideoPlayer` to `Dashboard`, pass and handle `isComingBackFromDifferentScreen` to restore focus to the previously active tab or list item.
+
+### 6.4 Text Fields on TV
+- Do NOT wrap `BasicTextField` inside a clickable `Surface(onClick = ...)` because the parent intercepting D-Pad ENTER will prevent text input focus.
+- Use a non-clickable container (`Box` with background and border) for search and text input fields.
+
+---
+
+## 7. Video Playback Architecture (Media3 ExoPlayer)
+
+### 7.1 Media3 Abstractions
+- **`VideoPlayerScreen`**: Dedicated fullscreen video player route.
+- **`rememberPlayer`**: Remembers and manages `ExoPlayer` lifecycle attached to a Compose `PlayerSurface`.
+- **`VideoPreviewPlayer`**: Lightweight player component for auto-playing background previews on focused scene cards.
+
+### 7.2 Hover Video Previews
+- When a scene card gains focus, a background preview auto-starts after a 3-second delay (`delay(3_000L)`).
+- Moving focus away immediately cancels the preview coroutine job and frees player resources.
+
+### 7.3 Player Controls & Overlay
+- Player controls overlay auto-hides after 3 seconds of inactivity using `rememberVideoPlayerState(hideSeconds = 3)`.
+- D-Pad key presses reveal controls while active.
+- Supports play/pause, seeking, repeat mode, previous/next video navigation, and position saving (`saveSceneActivity(sceneId, resumeTime)`).
+
+---
+
+## 8. State Management & Performance Guidelines
+
+### 8.1 Unidirectional Data Flow
 ```text
-gradle_build("stashtvapp:compileDebugKotlin")
+User Remote Action -> ViewModel Intent -> Repository Operation -> StateFlow Emission -> Compose UI Recomposition
 ```
+- UI state must be immutable.
+- Always collect UI state in Compose using `collectAsStateWithLifecycle()`.
 
-### Assemble Debug APK
+### 8.2 Compose Performance Optimization
+- Use stable `key` parameters for all `LazyRow` and `LazyColumn` items.
+- Use `remember` for non-trivial computations inside composable functions.
+- Do not launch network requests or side-effects directly inside composable bodies; use `LaunchedEffect` or ViewModel initialization.
+- Release Media3 `ExoPlayer` instances promptly when screens leave the backstack.
 
-```text
-gradle_build("stashtvapp:assembleDebug")
-```
+---
 
-### Generate Apollo Sources
+## 9. Gradle Build & Development Commands
 
-```text
-gradle_build("stashtvapp:generateApolloSources")
-```
+Use the project's Gradle execution environment or standard Gradle wrapper.
 
-### Clean Project
+### Key Gradle Commands
 
-```text
-gradle_build("clean")
-```
+| Task | Command Line | Description |
+|---|---|---|
+| **Compile Kotlin** | `gradle_build("stashtvapp:compileDebugKotlin")` | Compiles Kotlin source files for the TV app module |
+| **Assemble Debug APK** | `gradle_build("stashtvapp:assembleDebug")` | Builds debug APK for deployment |
+| **Generate Apollo Code** | `gradle_build("stashtvapp:generateApolloSources")` | Generates Apollo Kotlin 3 types from `.graphql` files |
+| **Clean Project** | `gradle_build("clean")` | Cleans build caches (use sparingly) |
 
-These commands describe the project's existing agent-tool convention.
-
-If the `gradle_build` tool is unavailable, use the project's Gradle wrapper with equivalent tasks.
-
-On Windows:
-
+#### Windows Shell Alternatives
 ```powershell
 .\gradlew.bat :stashtvapp:compileDebugKotlin
 .\gradlew.bat :stashtvapp:assembleDebug
 .\gradlew.bat :stashtvapp:generateApolloSources
 ```
 
-Avoid running `clean` unnecessarily because it removes build outputs and increases subsequent build time.
-
 ---
 
-## 14. Debugging Rules
+## 10. Feature Completion Checklist for Agents
 
-When fixing bugs, agents MUST:
+Before completing any task, verify that all applicable criteria are met:
 
-1. Reproduce or understand the reported failure.
-2. Identify the likely root cause.
-3. Inspect the relevant call chain.
-4. Apply a focused fix.
-5. Check for related regressions.
-6. Validate the fix where possible.
-
-Do not repeatedly change unrelated code based on guesses.
-
-If the root cause is uncertain, explain the uncertainty and identify the next useful diagnostic step.
-
-### Build Failures
-
-Do not resolve compilation errors by:
-
-- Deleting working features.
-- Commenting out required code.
-- Introducing fake implementations.
-- Suppressing meaningful errors without justification.
-- Changing unrelated dependency versions.
-
-Fix the underlying problem.
-
----
-
-## 15. Code Quality Rules
-
-### Kotlin
-
-- Follow existing Kotlin naming conventions.
-- Prefer readable code over clever abstractions.
-- Use null safety.
-- Avoid `!!` unless its safety is demonstrably guaranteed.
-- Avoid blocking operations on the main thread.
-- Respect coroutine cancellation.
-- Avoid `GlobalScope`.
-- Use structured concurrency.
-
-### Jetpack Compose
-
-- Keep composables reasonably small.
-- Hoist state when appropriate.
-- Prefer reusable components for repeated UI patterns.
-- Avoid unnecessary mutable global state.
-- Use lifecycle-aware state collection.
-- Keep navigation logic consistent with the existing application.
-
-### Comments
-
-Write comments to explain non-obvious behavior and important constraints.
-
-Avoid comments that simply repeat the code.
-
----
-
-## 16. Scope Control
-
-Agents MUST NOT make unrelated changes.
-
-For example:
-
-If asked to fix a HomeScreen banner:
-
-- Modify the banner implementation and directly related code.
-- Do not redesign the navigation system.
-- Do not rewrite unrelated repositories.
-- Do not upgrade the Compose BOM without justification.
-- Do not change player behavior unless required.
-
-If a broader architectural issue is discovered, report it separately unless it prevents the requested task.
-
----
-
-## 17. Feature Completion Criteria
-
-A task is complete only when the implementation satisfies the applicable criteria:
-
-- [ ] Requested behavior is implemented.
-- [ ] Existing functionality is preserved.
-- [ ] Architecture conventions are followed.
-- [ ] D-Pad navigation is considered and validated where possible.
-- [ ] Focus behavior is correct for affected UI.
-- [ ] GraphQL operations are valid where changed.
-- [ ] Loading, empty, and error states are handled where relevant.
-- [ ] No unnecessary dependencies were introduced.
-- [ ] Relevant build or test checks were performed, or limitations reported.
-- [ ] Changes were reviewed for regressions.
-
----
-
-## 18. Agent Response Format
-
-After completing a coding task, respond using this structure:
-
-### Summary
-Briefly explain what was implemented or fixed.
-
-### Files Changed
-List the modified files and their purpose.
-
-### Validation
-Report actual build, test, or runtime validation results.
-
-If validation was not possible, state why.
-
-### Notes
-Mention important limitations, remaining issues, or relevant follow-up work.
-
-Keep responses concise and technical.
-
-Do not claim success for operations that were not performed.
-
----
-
-## 19. Final Engineering Principles
-
-1. **Preserve working code.**
-2. **TV navigation comes first.**
-3. **Respect the Stash GraphQL schema.**
-4. **Keep UI, business logic, and networking separated.**
-5. **Avoid unnecessary changes.**
-6. **Prefer existing implementations.**
-7. **Validate before claiming completion.**
-8. **Keep performance appropriate for Fire TV hardware.**
-9. **Never hide failures.**
-10. **Favor maintainability over complexity.**
-
-**The goal is a stable, responsive, maintainable Stash Android TV application—not merely code that compiles.**
+- [ ] **Functional Requirement**: The requested feature or bug fix is fully implemented.
+- [ ] **Code Preserved**: No existing features, routes, or functional logic were accidentally deleted.
+- [ ] **Architecture Followed**: Changes respect the Presentation -> ViewModel -> Repository -> DataSource flow.
+- [ ] **D-Pad Usable**: Interactive UI elements can be focused and triggered using remote controls.
+- [ ] **Focus Visuals**: Focused state is clearly visible and correctly styled.
+- [ ] **GraphQL Schema Validated**: Operations match generated Apollo types and server schema.
+- [ ] **Compilation**: Code compiles cleanly without unresolved symbols or import errors.
+- [ ] **Scope Control**: No unrelated formatting, dependency changes, or extra rewrites were introduced.

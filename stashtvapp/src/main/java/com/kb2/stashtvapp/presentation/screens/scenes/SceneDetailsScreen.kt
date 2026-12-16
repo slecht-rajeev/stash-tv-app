@@ -56,6 +56,7 @@ fun SceneDetailsScreen(
     goToScenePlayer: (startPositionMs: Long) -> Unit,
     onBackPressed: () -> Unit,
     refreshScreenWithNewScene: (Scene) -> Unit,
+    onPerformerSelected: (performerId: String) -> Unit = {},
     sceneDetailsScreenViewModel: SceneDetailsScreenViewModel = hiltViewModel()
 ) {
     val uiState by sceneDetailsScreenViewModel.uiState.collectAsStateWithLifecycle()
@@ -77,6 +78,7 @@ fun SceneDetailsScreen(
                 goToScenePlayer = goToScenePlayer,
                 onBackPressed = onBackPressed,
                 refreshScreenWithNewScene = refreshScreenWithNewScene,
+                onPerformerSelected = onPerformerSelected,
                 onToggleFavorite = { sceneDetailsScreenViewModel.addFavorite(it) },
                 onAddWatchLater = { sceneDetailsScreenViewModel.addWatchLater(it) },
                 onAddPositionTag = { sceneDetailsScreenViewModel.addPositionTag(it) },
@@ -96,6 +98,7 @@ private fun Details(
     goToScenePlayer: (startPositionMs: Long) -> Unit,
     onBackPressed: () -> Unit,
     refreshScreenWithNewScene: (Scene) -> Unit,
+    onPerformerSelected: (performerId: String) -> Unit = {},
     onToggleFavorite: (sceneId: String) -> Unit = {},
     onAddWatchLater: (sceneId: String) -> Unit = {},
     onAddPositionTag: (tagId: String) -> Unit = {},
@@ -126,7 +129,8 @@ private fun Details(
 
             item {
                 CastAndCrewList(
-                    castAndCrew = sceneDetails.castAndCrew
+                    castAndCrew = sceneDetails.castAndCrew,
+                    onPerformerSelected = onPerformerSelected
                 )
             }
 

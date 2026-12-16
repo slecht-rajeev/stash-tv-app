@@ -21,6 +21,8 @@ import com.kb2.stashtvapp.data.entities.SceneCategoryList
 import com.kb2.stashtvapp.data.entities.SceneDetails
 import com.kb2.stashtvapp.data.entities.SceneList
 import com.kb2.stashtvapp.data.entities.HomeSection
+import com.kb2.stashtvapp.data.entities.Performer
+import com.kb2.stashtvapp.data.entities.PerformerDetails
 import com.kb2.stashtvapp.data.entities.SearchResult
 import com.kb2.stashtvapp.data.entities.Studio
 import com.kb2.stashtvapp.data.entities.StudioDetails
@@ -34,8 +36,10 @@ interface SceneRepository {
     fun getNowPlayingScenes(): Flow<SceneList>
     fun getSceneCategories(): Flow<SceneCategoryList>
     fun getStudios(): Flow<List<Studio>>
+    fun getPerformers(): Flow<List<Performer>>
     suspend fun getSceneCategoryDetails(categoryId: String): SceneCategoryDetails
     suspend fun getStudioDetails(studioId: String): StudioDetails
+    suspend fun getPerformerDetails(performerId: String): PerformerDetails
     suspend fun getSceneDetails(sceneId: String): SceneDetails
     suspend fun recordScenePlay(sceneId: String)
     suspend fun saveSceneActivity(sceneId: String, resumeTime: Double)

@@ -27,12 +27,15 @@ import com.kb2.stashtvapp.data.entities.HomeSection
 import com.kb2.stashtvapp.data.entities.SceneReviewsAndRatings
 import com.kb2.stashtvapp.type.FindFilterType
 import com.kb2.stashtvapp.type.SortDirectionEnum
+import com.kb2.stashtvapp.data.entities.Performer
+import com.kb2.stashtvapp.data.entities.PerformerDetails
 import com.kb2.stashtvapp.data.entities.SearchResult
 import com.kb2.stashtvapp.data.entities.Studio
 import com.kb2.stashtvapp.data.entities.StudioDetails
 import com.kb2.stashtvapp.data.util.StringConstants
 import com.kb2.stashtvapp.type.CriterionModifier
 import com.kb2.stashtvapp.type.HierarchicalMultiCriterionInput
+import com.kb2.stashtvapp.type.MultiCriterionInput
 import com.kb2.stashtvapp.type.SceneFilterType
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -154,6 +157,10 @@ class SceneRepositoryImpl @Inject constructor(
         emit(stashGraphQLDataSource.getStudios().map { Studio(it.first, it.second) })
     }
 
+    override fun getPerformers() = flow {
+        emit(stashGraphQLDataSource.getPerformersList())
+    }
+
     override suspend fun getSceneCategoryDetails(categoryId: String): SceneCategoryDetails {
         val tags = stashGraphQLDataSource.getTags()
         val tag = tags.find { it.id == categoryId } ?: tags.first()
@@ -192,6 +199,31 @@ class SceneRepositoryImpl @Inject constructor(
         return StudioDetails(
             id = studioPair.first,
             name = studioPair.second,
+            scenes = scenes
+        )
+    }
+
+    override suspend fun getPerformerDetails(performerId: String): PerformerDetails {
+        val performers = stashGraphQLDataSource.getPerformersList()
+        val performer = performers.find { it.id == performerId }
+        val performerName = performer?.name ?: "Performer"
+        val performerImageUri = performer?.imageUri
+
+        val sceneFilter = SceneFilterType(
+            performers = Optional.present(
+                MultiCriterionInput(
+                    value = Optional.present(listOf(performerId)),
+                    modifier = CriterionModifier.INCLUDES
+                )
+            )
+        )
+        val findFilter = FindFilterType(per_page = Optional.present(200))
+        val scenes = stashGraphQLDataSource.getScenes(filter = findFilter, sceneFilter = sceneFilter)
+
+        return PerformerDetails(
+            id = performerId,
+            name = performerName,
+            imageUri = performerImageUri,
             scenes = scenes
         )
     }

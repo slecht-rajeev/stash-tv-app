@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.kb2.stashtvapp.presentation.screens.categories.CategorySceneListScreen
+import com.kb2.stashtvapp.presentation.screens.performers.PerformerDetailsScreen
 import com.kb2.stashtvapp.presentation.screens.studios.StudioDetailsScreen
 import com.kb2.stashtvapp.presentation.screens.scenes.SceneDetailsScreen
 import com.kb2.stashtvapp.presentation.screens.videoPlayer.VideoPlayerScreen
@@ -33,6 +34,7 @@ enum class Screens(
     Profile,
     Home(isTabItem = true),
     Studios(isTabItem = true),
+    Performers(isTabItem = true),
     Categories(isTabItem = true),
     Scenes(isTabItem = true),
 //    Shows(isTabItem = true),
@@ -40,6 +42,7 @@ enum class Screens(
     Search(isTabItem = true, tabIcon = Icons.Default.Search),
     CategorySceneList(listOf(CategorySceneListScreen.CategoryIdBundleKey)),
     StudioDetails(listOf(StudioDetailsScreen.StudioIdBundleKey)),
+    PerformerDetails(listOf(PerformerDetailsScreen.PerformerIdBundleKey)),
     SceneDetails(listOf(SceneDetailsScreen.SceneIdBundleKey)),
     Dashboard,
     VideoPlayer(listOf(VideoPlayerScreen.SceneIdBundleKey, VideoPlayerScreen.StartPositionBundleKey));

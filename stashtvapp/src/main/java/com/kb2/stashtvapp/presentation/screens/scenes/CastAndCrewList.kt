@@ -56,7 +56,10 @@ import com.kb2.stashtvapp.presentation.utils.ourColors
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun CastAndCrewList(castAndCrew: List<SceneCast>) {
+fun CastAndCrewList(
+    castAndCrew: List<SceneCast>,
+    onPerformerSelected: (performerId: String) -> Unit = {}
+) {
     val childPadding = rememberChildPadding()
 
     Column(
@@ -76,8 +79,12 @@ fun CastAndCrewList(castAndCrew: List<SceneCast>) {
                 .focusRestorer(),
             contentPadding = PaddingValues(start = childPadding.start)
         ) {
-            items(castAndCrew, key = { it.id }) {
-                CastAndCrewItem(it, modifier = Modifier.width(144.dp))
+            items(castAndCrew, key = { it.id }) { castMember ->
+                CastAndCrewItem(
+                    castMember = castMember,
+                    onClick = { onPerformerSelected(castMember.id) },
+                    modifier = Modifier.width(144.dp)
+                )
             }
         }
     }
@@ -86,6 +93,7 @@ fun CastAndCrewList(castAndCrew: List<SceneCast>) {
 @Composable
 private fun CastAndCrewItem(
     castMember: SceneCast,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ClassicCard(
@@ -93,12 +101,12 @@ private fun CastAndCrewItem(
             .padding(end = 20.dp, bottom = 16.dp)
             .aspectRatio(1 / 1.8f),
         shape = CardDefaults.shape(shape = StashAppCardShape),
-        scale = CardDefaults.scale(focusedScale = 1f),
+        scale = CardDefaults.scale(focusedScale = 1.05f),
         border = CardDefaults.border(
             focusedBorder = Border(
                 border = BorderStroke(
                     width = StashAppBorderWidth,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.primary
                 ),
                 shape = StashAppCardShape
             )
@@ -147,6 +155,6 @@ private fun CastAndCrewItem(
                 )
             }
         },
-        onClick = {}
+        onClick = onClick
     )
 }

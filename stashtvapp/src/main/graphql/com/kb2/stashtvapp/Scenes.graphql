@@ -96,6 +96,7 @@ query FindPerformers($filter: FindFilterType, $performer_filter: PerformerFilter
       id
       name
       image_path
+      scene_count
     }
   }
 }
