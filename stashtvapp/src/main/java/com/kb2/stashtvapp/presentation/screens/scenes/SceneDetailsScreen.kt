@@ -56,6 +56,7 @@ fun SceneDetailsScreen(
     goToScenePlayer: (startPositionMs: Long) -> Unit,
     onBackPressed: () -> Unit,
     refreshScreenWithNewScene: (Scene) -> Unit,
+    onPerformerSelected: (performerId: String) -> Unit = {},
     sceneDetailsScreenViewModel: SceneDetailsScreenViewModel = hiltViewModel()
 ) {
     val uiState by sceneDetailsScreenViewModel.uiState.collectAsStateWithLifecycle()
@@ -77,6 +78,7 @@ fun SceneDetailsScreen(
                 goToScenePlayer = goToScenePlayer,
                 onBackPressed = onBackPressed,
                 refreshScreenWithNewScene = refreshScreenWithNewScene,
+                onPerformerSelected = onPerformerSelected,
                 onToggleFavorite = { sceneDetailsScreenViewModel.addFavorite(it) },
                 onAddWatchLater = { sceneDetailsScreenViewModel.addWatchLater(it) },
                 onAddPositionTag = { sceneDetailsScreenViewModel.addPositionTag(it) },
@@ -96,6 +98,7 @@ private fun Details(
     goToScenePlayer: (startPositionMs: Long) -> Unit,
     onBackPressed: () -> Unit,
     refreshScreenWithNewScene: (Scene) -> Unit,
+    onPerformerSelected: (performerId: String) -> Unit = {},
     onToggleFavorite: (sceneId: String) -> Unit = {},
     onAddWatchLater: (sceneId: String) -> Unit = {},
     onAddPositionTag: (tagId: String) -> Unit = {},
@@ -105,87 +108,92 @@ private fun Details(
     val childPadding = rememberChildPadding()
 
     BackHandler(onBack = onBackPressed)
-    LazyColumn(
-        contentPadding = PaddingValues(bottom = 135.dp),
-        modifier = modifier,
-    ) {
-        item {
-            SceneDetails(
-                sceneDetails = sceneDetails,
-                availablePositionSubTags = availablePositionSubTags,
-                goToScenePlayer = goToScenePlayer,
-                onAddPositionTag = onAddPositionTag,
-                onRemovePositionTag = onRemovePositionTag,
-                onToggleFavorite = onToggleFavorite,
-                onAddWatchLater = onAddWatchLater
-            )
-        }
 
-        item {
-            CastAndCrewList(
-                castAndCrew = sceneDetails.castAndCrew
-            )
-        }
-
-        item {
-            ScenesRow(
-                title = StringConstants
-                    .Composable
-                    .sceneDetailsScreenSimilarTo(sceneDetails.name),
-                titleStyle = MaterialTheme.typography.titleMedium,
-                sceneList = sceneDetails.similarScenes,
-                onSceneSelected = refreshScreenWithNewScene
-            )
-        }
-
-        item {
-            SceneReviews(
-                modifier = Modifier.padding(top = childPadding.top),
-                reviewsAndRatings = sceneDetails.reviewsAndRatings
-            )
-        }
-
-        item {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = childPadding.start)
-                    .padding(BottomDividerPadding)
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .alpha(0.15f)
-                    .background(MaterialTheme.colorScheme.onSurface)
-            )
-        }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = childPadding.start),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                val itemModifier = Modifier.width(192.dp)
-
-                TitleValueText(
-                    modifier = itemModifier,
-                    title = stringResource(R.string.status),
-                    value = sceneDetails.status
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = 135.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item {
+                SceneDetails(
+                    sceneDetails = sceneDetails,
+                    goToScenePlayer = goToScenePlayer,
+                    availablePositionSubTags = availablePositionSubTags,
+                    onAddPositionTag = onAddPositionTag,
+                    onRemovePositionTag = onRemovePositionTag,
+                    onToggleFavorite = onToggleFavorite,
+                    onAddWatchLater = onAddWatchLater,
+                    onBackPressed = onBackPressed
                 )
-                TitleValueText(
-                    modifier = itemModifier,
-                    title = stringResource(R.string.original_language),
-                    value = sceneDetails.originalLanguage
+            }
+
+            item {
+                CastAndCrewList(
+                    castAndCrew = sceneDetails.castAndCrew,
+                    onPerformerSelected = onPerformerSelected
                 )
-                TitleValueText(
-                    modifier = itemModifier,
-                    title = stringResource(R.string.budget),
-                    value = sceneDetails.budget
+            }
+
+            item {
+                ScenesRow(
+                    title = StringConstants
+                        .Composable
+                        .sceneDetailsScreenSimilarTo(sceneDetails.name),
+                    titleStyle = MaterialTheme.typography.titleMedium,
+                    sceneList = sceneDetails.similarScenes,
+                    onSceneSelected = refreshScreenWithNewScene
                 )
-                TitleValueText(
-                    modifier = itemModifier,
-                    title = stringResource(R.string.revenue),
-                    value = sceneDetails.revenue
+            }
+
+            item {
+                SceneReviews(
+                    modifier = Modifier.padding(top = childPadding.top),
+                    reviewsAndRatings = sceneDetails.reviewsAndRatings
                 )
+            }
+
+            item {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = childPadding.start)
+                        .padding(BottomDividerPadding)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .alpha(0.15f)
+                        .background(MaterialTheme.colorScheme.onSurface)
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = childPadding.start),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val itemModifier = Modifier.width(192.dp)
+
+                    TitleValueText(
+                        modifier = itemModifier,
+                        title = stringResource(R.string.status),
+                        value = sceneDetails.status
+                    )
+                    TitleValueText(
+                        modifier = itemModifier,
+                        title = stringResource(R.string.original_language),
+                        value = sceneDetails.originalLanguage
+                    )
+                    TitleValueText(
+                        modifier = itemModifier,
+                        title = stringResource(R.string.budget),
+                        value = sceneDetails.budget
+                    )
+                    TitleValueText(
+                        modifier = itemModifier,
+                        title = stringResource(R.string.revenue),
+                        value = sceneDetails.revenue
+                    )
+                }
             }
         }
     }

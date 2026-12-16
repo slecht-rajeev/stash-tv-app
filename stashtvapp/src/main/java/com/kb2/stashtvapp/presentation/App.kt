@@ -28,6 +28,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kb2.stashtvapp.presentation.screens.Screens
 import com.kb2.stashtvapp.presentation.screens.categories.CategorySceneListScreen
+import com.kb2.stashtvapp.presentation.screens.performers.PerformerDetailsScreen
 import com.kb2.stashtvapp.presentation.screens.studios.StudioDetailsScreen
 import com.kb2.stashtvapp.presentation.screens.dashboard.DashboardScreen
 import com.kb2.stashtvapp.presentation.screens.scenes.SceneDetailsScreen
@@ -88,6 +89,27 @@ fun App(
                 )
             }
             composable(
+                route = Screens.PerformerDetails(),
+                arguments = listOf(
+                    navArgument(PerformerDetailsScreen.PerformerIdBundleKey) {
+                        type = NavType.StringType
+                    }
+                )
+            ) {
+                PerformerDetailsScreen(
+                    onBackPressed = {
+                        if (navController.navigateUp()) {
+                            isComingBackFromDifferentScreen = true
+                        }
+                    },
+                    onSceneSelected = { scene ->
+                        navController.navigate(
+                            Screens.SceneDetails.withArgs(scene.id)
+                        )
+                    }
+                )
+            }
+            composable(
                 route = Screens.SceneDetails(),
                 arguments = listOf(
                     navArgument(SceneDetailsScreen.SceneIdBundleKey) {
@@ -115,6 +137,11 @@ fun App(
                         if (navController.navigateUp()) {
                             isComingBackFromDifferentScreen = true
                         }
+                    },
+                    onPerformerSelected = { performerId ->
+                        navController.navigate(
+                            Screens.PerformerDetails.withArgs(performerId)
+                        )
                     }
                 )
             }
@@ -128,6 +155,11 @@ fun App(
                     openStudioDetails = { studioId ->
                         navController.navigate(
                             Screens.StudioDetails.withArgs(studioId)
+                        )
+                    },
+                    openPerformerDetails = { performerId ->
+                        navController.navigate(
+                            Screens.PerformerDetails.withArgs(performerId)
                         )
                     },
                     openSceneDetailsScreen = { sceneId ->

@@ -59,6 +59,7 @@ import androidx.navigation.compose.rememberNavController
 import com.kb2.stashtvapp.data.entities.Scene
 import com.kb2.stashtvapp.presentation.screens.Screens
 import com.kb2.stashtvapp.presentation.screens.categories.CategoriesScreen
+import com.kb2.stashtvapp.presentation.screens.performers.PerformersScreen
 import com.kb2.stashtvapp.presentation.screens.studios.StudiosScreen
 import com.kb2.stashtvapp.presentation.screens.favourites.FavouritesScreen
 import com.kb2.stashtvapp.presentation.screens.home.HomeScreen
@@ -85,6 +86,7 @@ fun rememberChildPadding(direction: LayoutDirection = LocalLayoutDirection.curre
 fun DashboardScreen(
     openCategorySceneList: (categoryId: String) -> Unit,
     openStudioDetails: (studioId: String) -> Unit,
+    openPerformerDetails: (performerId: String) -> Unit,
     openSceneDetailsScreen: (sceneId: String) -> Unit,
     openVideoPlayer: (Scene) -> Unit,
     isComingBackFromDifferentScreen: Boolean,
@@ -200,6 +202,7 @@ fun DashboardScreen(
         Body(
             openCategorySceneList = openCategorySceneList,
             openStudioDetails = openStudioDetails,
+            openPerformerDetails = openPerformerDetails,
             openSceneDetailsScreen = openSceneDetailsScreen,
             openVideoPlayer = openVideoPlayer,
             updateTopBarVisibility = { isTopBarVisible = it },
@@ -234,6 +237,7 @@ private fun BackPressHandledArea(
 private fun Body(
     openCategorySceneList: (categoryId: String) -> Unit,
     openStudioDetails: (studioId: String) -> Unit,
+    openPerformerDetails: (performerId: String) -> Unit,
     openSceneDetailsScreen: (sceneId: String) -> Unit,
     openVideoPlayer: (Scene) -> Unit,
     updateTopBarVisibility: (Boolean) -> Unit,
@@ -272,6 +276,12 @@ private fun Body(
                 onScroll = updateTopBarVisibility
             )
         }
+        composable(Screens.Performers()) {
+            PerformersScreen(
+                onPerformerClick = openPerformerDetails,
+                onScroll = updateTopBarVisibility
+            )
+        }
         composable(Screens.Scenes()) {
             ScenesScreen(
                 onSceneClick = { scene -> openSceneDetailsScreen(scene.id) },
@@ -290,6 +300,7 @@ private fun Body(
             SearchScreen(
                 onSceneClick = { scene -> openSceneDetailsScreen(scene.id) },
                 onTagClick = openCategorySceneList,
+                onPerformerClick = openPerformerDetails,
                 onScroll = updateTopBarVisibility
             )
         }

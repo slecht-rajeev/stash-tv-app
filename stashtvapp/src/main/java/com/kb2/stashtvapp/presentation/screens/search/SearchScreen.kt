@@ -18,7 +18,6 @@ package com.kb2.stashtvapp.presentation.screens.search
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -48,7 +48,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -76,6 +77,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -118,6 +120,7 @@ fun SearchScreen(
     onSceneClick: (scene: Scene) -> Unit,
     onTagClick: (tagId: String) -> Unit,
     onScroll: (isTopBarVisible: Boolean) -> Unit,
+    onPerformerClick: (performerId: String) -> Unit = {},
     searchScreenViewModel: SearchScreenViewModel = hiltViewModel(),
 ) {
     val lazyColumnState = rememberLazyListState()
@@ -128,62 +131,49 @@ fun SearchScreen(
         }
     }
 
+    val searchQuery by searchScreenViewModel.searchQuery.collectAsStateWithLifecycle()
     val searchState by searchScreenViewModel.searchState.collectAsStateWithLifecycle()
 
     LaunchedEffect(shouldShowTopBar) {
         onScroll(shouldShowTopBar)
     }
 
-    when (val s = searchState) {
-        is SearchState.Searching -> {
-            Loading(modifier = Modifier.fillMaxSize())
-        }
-
-        is SearchState.Done -> {
-            SearchResult(
-                searchResult = s.searchResult,
-                expandedCategory = s.expandedCategory,
-                searchScenes = searchScreenViewModel::query,
-                onSceneClick = onSceneClick,
-                onTagClick = onTagClick,
-                onViewAllClick = { category -> searchScreenViewModel.fetchAll(category) },
-                onBackFromExpansion = { searchScreenViewModel.resetExpansion() },
-                modifier = Modifier.fillMaxSize(),
-                lazyColumnState = lazyColumnState
-            )
-        }
-
-        is SearchState.Error -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Error: ${s.message}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
-    }
+    SearchContent(
+        searchQuery = searchQuery,
+        searchState = searchState,
+        onQueryChange = { newQuery -> searchScreenViewModel.query(newQuery) },
+        onSceneClick = onSceneClick,
+        onTagClick = onTagClick,
+        onPerformerClick = onPerformerClick,
+        onViewAllClick = { category -> searchScreenViewModel.fetchAll(category) },
+        onBackFromExpansion = { searchScreenViewModel.resetExpansion() },
+        lazyColumnState = lazyColumnState,
+        modifier = Modifier.fillMaxSize()
+    )
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun SearchResult(
-    searchResult: SearchResult,
-    expandedCategory: String?,
-    searchScenes: (queryString: String) -> Unit,
+fun SearchContent(
+    searchQuery: String,
+    searchState: SearchState,
+    onQueryChange: (String) -> Unit,
     onSceneClick: (scene: Scene) -> Unit,
     onTagClick: (tagId: String) -> Unit,
+    onPerformerClick: (performerId: String) -> Unit = {},
     onViewAllClick: (category: String) -> Unit,
     onBackFromExpansion: () -> Unit,
     modifier: Modifier = Modifier,
-    lazyColumnState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
+    lazyColumnState: LazyListState = rememberLazyListState(),
 ) {
     val childPadding = rememberChildPadding()
-    var searchQuery by remember { mutableStateOf("") }
     val tfFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    val tfInteractionSource = remember { MutableInteractionSource() }
-    val isTfFocused by tfInteractionSource.collectIsFocusedAsState()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var isEditing by remember { mutableStateOf(false) }
+
+    val expandedCategory = (searchState as? SearchState.Done)?.expandedCategory
+    val searchResult = (searchState as? SearchState.Done)?.searchResult ?: SearchResult()
 
     // Handle Expanded Category Grid View
     if (expandedCategory != null) {
@@ -192,12 +182,14 @@ fun SearchResult(
             searchResult = searchResult,
             onBackFromExpansion = onBackFromExpansion,
             onSceneClick = onSceneClick,
-            onTagClick = onTagClick
+            onTagClick = onTagClick,
+            onPerformerClick = onPerformerClick
         )
         return
     }
 
     val isResultEmpty = searchQuery.isNotBlank() &&
+        searchState is SearchState.Done &&
         searchResult.scenes.isEmpty() &&
         searchResult.performers.isEmpty() &&
         searchResult.tags.isEmpty() &&
@@ -209,29 +201,33 @@ fun SearchResult(
         state = lazyColumnState,
         contentPadding = PaddingValues(bottom = StashAppBottomListPadding)
     ) {
-        // Search Bar Item
+        // Search Bar Item (ALWAYS MOUNTED AT THE TOP!)
         item {
-            Box(
+            Surface(
+                onClick = {
+                    isEditing = true
+                    tfFocusRequester.requestFocus()
+                    keyboardController?.show()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = childPadding.start)
-                    .padding(top = 16.dp, bottom = 8.dp)
-                    .background(
-                        color = if (isTfFocused) MaterialTheme.colorScheme.surfaceVariant
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        shape = StashAppCardShape
-                    )
-                    .border(
+                    .padding(top = 16.dp, bottom = 8.dp),
+                shape = ClickableSurfaceDefaults.shape(StashAppCardShape),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                ),
+                border = ClickableSurfaceDefaults.border(
+                    focusedBorder = Border(
                         border = BorderStroke(
-                            width = if (isTfFocused) 2.dp else 1.dp,
-                            color = animateColorAsState(
-                                targetValue = if (isTfFocused) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.border,
-                                label = ""
-                            ).value
+                            width = 2.dp,
+                            color = MaterialTheme.colorScheme.onSurface
                         ),
                         shape = StashAppCardShape
                     )
+                ),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -248,10 +244,8 @@ fun SearchResult(
 
                     BasicTextField(
                         value = searchQuery,
-                        onValueChange = { updatedQuery ->
-                            searchQuery = updatedQuery
-                            searchScenes(updatedQuery)
-                        },
+                        onValueChange = onQueryChange,
+                        readOnly = !isEditing,
                         decorationBox = { innerTextField ->
                             Box(
                                 modifier = Modifier
@@ -272,16 +266,33 @@ fun SearchResult(
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(tfFocusRequester)
+                            .onFocusChanged { focusState ->
+                                if (!focusState.isFocused) {
+                                    isEditing = false
+                                }
+                            }
                             .onKeyEvent { keyEvent ->
-                                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
+                                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
                                     when (keyEvent.nativeKeyEvent.keyCode) {
                                         KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                            isEditing = false
+                                            keyboardController?.hide()
                                             focusManager.moveFocus(FocusDirection.Down)
                                             return@onKeyEvent true
                                         }
                                         KeyEvent.KEYCODE_DPAD_UP -> {
+                                            isEditing = false
+                                            keyboardController?.hide()
                                             focusManager.moveFocus(FocusDirection.Up)
                                             return@onKeyEvent true
+                                        }
+                                        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                                            if (isEditing) {
+                                                isEditing = false
+                                                keyboardController?.hide()
+                                                focusManager.moveFocus(FocusDirection.Down)
+                                                return@onKeyEvent true
+                                            }
                                         }
                                     }
                                 }
@@ -298,10 +309,29 @@ fun SearchResult(
                             imeAction = ImeAction.Search
                         ),
                         keyboardActions = KeyboardActions(
-                            onSearch = { searchScenes(searchQuery) }
+                            onSearch = {
+                                isEditing = false
+                                keyboardController?.hide()
+                                focusManager.moveFocus(FocusDirection.Down)
+                            },
+                            onNext = {
+                                isEditing = false
+                                keyboardController?.hide()
+                                focusManager.moveFocus(FocusDirection.Down)
+                            },
+                            onDone = {
+                                isEditing = false
+                                keyboardController?.hide()
+                                focusManager.moveFocus(FocusDirection.Down)
+                            },
+                            onGo = {
+                                isEditing = false
+                                keyboardController?.hide()
+                                focusManager.moveFocus(FocusDirection.Down)
+                            }
                         ),
                         maxLines = 1,
-                        interactionSource = tfInteractionSource,
+                        interactionSource = remember { MutableInteractionSource() },
                         textStyle = MaterialTheme.typography.titleMedium.copy(
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Medium
@@ -311,8 +341,9 @@ fun SearchResult(
                     if (searchQuery.isNotEmpty()) {
                         IconButton(
                             onClick = {
-                                searchQuery = ""
-                                searchScenes("")
+                                onQueryChange("")
+                                isEditing = false
+                                keyboardController?.hide()
                             },
                             modifier = Modifier.size(28.dp)
                         ) {
@@ -327,150 +358,189 @@ fun SearchResult(
             }
         }
 
-        // Empty Search Prompt State
-        if (searchQuery.isBlank()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 80.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+        // Search Content / Results Area
+        when {
+            searchQuery.isBlank() -> {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 80.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .graphicsLayer { alpha = 0.35f }
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .graphicsLayer { alpha = 0.35f }
+                            )
+                            Text(
+                                text = "Search scenes, performers, tags, groups, or markers",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            searchState is SearchState.Searching -> {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 64.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Loading(modifier = Modifier.size(48.dp))
+                    }
+                }
+            }
+
+            searchState is SearchState.Error -> {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 64.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            text = "Search scenes, performers, tags, groups, or markers",
+                            text = "Error: ${searchState.message}",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
             }
-        } else if (isResultEmpty) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 80.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No results found for \"$searchQuery\"",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                }
-            }
-        }
 
-        // 1. Scenes Section
-        if (searchResult.scenes.isNotEmpty()) {
-            item {
-                SearchSection(
-                    title = "Scenes",
-                    count = searchResult.scenes.size,
-                    onViewAllClick = { onViewAllClick("Scenes") },
-                    startPadding = childPadding.start
-                ) {
-                    LazyRow(
-                        contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+            isResultEmpty -> {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 80.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        items(searchResult.scenes, key = { it.id }) { scene ->
-                            SearchSceneTile(scene = scene, onClick = { onSceneClick(scene) })
-                        }
+                        Text(
+                            text = "No results found for \"$searchQuery\"",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
                     }
                 }
             }
-        }
 
-        // 2. Performers Section
-        if (searchResult.performers.isNotEmpty()) {
-            item {
-                SearchSection(
-                    title = "Performers",
-                    count = searchResult.performers.size,
-                    onViewAllClick = { onViewAllClick("Performers") },
-                    startPadding = childPadding.start
-                ) {
-                    LazyRow(
-                        contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(searchResult.performers, key = { it.id }) { performer ->
-                            SearchPerformerTile(performer = performer)
+            else -> {
+                // 1. Scenes Section
+                if (searchResult.scenes.isNotEmpty()) {
+                    item {
+                        SearchSection(
+                            title = "Scenes",
+                            count = searchResult.scenes.size,
+                            onViewAllClick = { onViewAllClick("Scenes") },
+                            startPadding = childPadding.start
+                        ) {
+                            LazyRow(
+                                contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(searchResult.scenes, key = { it.id }) { scene ->
+                                    SearchSceneTile(scene = scene, onClick = { onSceneClick(scene) })
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        // 3. Tags Section
-        if (searchResult.tags.isNotEmpty()) {
-            item {
-                SearchSection(
-                    title = "Tags",
-                    count = searchResult.tags.size,
-                    onViewAllClick = { onViewAllClick("Tags") },
-                    startPadding = childPadding.start
-                ) {
-                    LazyRow(
-                        contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(searchResult.tags, key = { it.id }) { tag ->
-                            SearchTagTile(tag = tag, onClick = { onTagClick(tag.id) })
+                // 2. Performers Section
+                if (searchResult.performers.isNotEmpty()) {
+                    item {
+                        SearchSection(
+                            title = "Performers",
+                            count = searchResult.performers.size,
+                            onViewAllClick = { onViewAllClick("Performers") },
+                            startPadding = childPadding.start
+                        ) {
+                            LazyRow(
+                                contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(searchResult.performers, key = { it.id }) { performer ->
+                                    SearchPerformerTile(
+                                        performer = performer,
+                                        onClick = { onPerformerClick(performer.id) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        // 4. Groups Section
-        if (searchResult.groups.isNotEmpty()) {
-            item {
-                SearchSection(
-                    title = "Groups",
-                    count = searchResult.groups.size,
-                    onViewAllClick = { onViewAllClick("Groups") },
-                    startPadding = childPadding.start
-                ) {
-                    LazyRow(
-                        contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(searchResult.groups, key = { it.id }) { group ->
-                            SearchGroupTile(group = group)
+                // 3. Tags Section
+                if (searchResult.tags.isNotEmpty()) {
+                    item {
+                        SearchSection(
+                            title = "Tags",
+                            count = searchResult.tags.size,
+                            onViewAllClick = { onViewAllClick("Tags") },
+                            startPadding = childPadding.start
+                        ) {
+                            LazyRow(
+                                contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(searchResult.tags, key = { it.id }) { tag ->
+                                    SearchTagTile(tag = tag, onClick = { onTagClick(tag.id) })
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        // 5. Markers Section
-        if (searchResult.markers.isNotEmpty()) {
-            item {
-                SearchSection(
-                    title = "Markers",
-                    count = searchResult.markers.size,
-                    onViewAllClick = { onViewAllClick("Markers") },
-                    startPadding = childPadding.start
-                ) {
-                    LazyRow(
-                        contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(searchResult.markers, key = { it.id }) { marker ->
-                            SearchMarkerTile(marker = marker)
+                // 4. Groups Section
+                if (searchResult.groups.isNotEmpty()) {
+                    item {
+                        SearchSection(
+                            title = "Groups",
+                            count = searchResult.groups.size,
+                            onViewAllClick = { onViewAllClick("Groups") },
+                            startPadding = childPadding.start
+                        ) {
+                            LazyRow(
+                                contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(searchResult.groups, key = { it.id }) { group ->
+                                    SearchGroupTile(group = group)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Markers Section
+                if (searchResult.markers.isNotEmpty()) {
+                    item {
+                        SearchSection(
+                            title = "Markers",
+                            count = searchResult.markers.size,
+                            onViewAllClick = { onViewAllClick("Markers") },
+                            startPadding = childPadding.start
+                        ) {
+                            LazyRow(
+                                contentPadding = PaddingValues(start = childPadding.start, end = childPadding.end),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(searchResult.markers, key = { it.id }) { marker ->
+                                    SearchMarkerTile(marker = marker)
+                                }
+                            }
                         }
                     }
                 }
@@ -560,7 +630,8 @@ private fun ExpandedCategoryView(
     searchResult: SearchResult,
     onBackFromExpansion: () -> Unit,
     onSceneClick: (Scene) -> Unit,
-    onTagClick: (String) -> Unit
+    onTagClick: (String) -> Unit,
+    onPerformerClick: (String) -> Unit = {}
 ) {
     val childPadding = rememberChildPadding()
     val isFirstItemVisible = remember { mutableStateOf(false) }
@@ -593,7 +664,7 @@ private fun ExpandedCategoryView(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
                         modifier = Modifier.size(16.dp)
                     )
@@ -652,6 +723,7 @@ private fun ExpandedCategoryView(
                     itemsIndexed(searchResult.performers, key = { _, p -> p.id }) { index, performer ->
                         SearchPerformerTile(
                             performer = performer,
+                            onClick = { onPerformerClick(performer.id) },
                             modifier = if (index == 0) Modifier.focusOnInitialVisibility(isFirstItemVisible) else Modifier
                         )
                     }
@@ -807,14 +879,18 @@ fun SearchSceneTile(scene: Scene, onClick: () -> Unit, modifier: Modifier = Modi
 }
 
 @Composable
-fun SearchPerformerTile(performer: SceneCast, modifier: Modifier = Modifier) {
+fun SearchPerformerTile(
+    performer: SceneCast,
+    onClick: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.width(110.dp)
     ) {
         Surface(
-            onClick = {},
+            onClick = onClick,
             modifier = Modifier
                 .size(100.dp)
                 .clip(CircleShape),

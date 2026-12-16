@@ -15,6 +15,7 @@ import com.kb2.stashtvapp.SearchMarkersQuery
 import com.kb2.stashtvapp.SearchPerformersQuery
 import com.kb2.stashtvapp.SearchScenesQuery
 import com.kb2.stashtvapp.SearchTagsQuery
+import com.kb2.stashtvapp.data.entities.Performer
 import com.kb2.stashtvapp.data.entities.Scene
 import com.kb2.stashtvapp.data.entities.SceneCast
 import com.kb2.stashtvapp.data.entities.SceneCategory
@@ -674,6 +675,19 @@ class StashGraphQLDataSource @Inject constructor(
                 characterName = it.name,
                 realName = it.name,
                 avatarUrl = it.image_path.toFullUrl()
+            )
+        } ?: emptyList()
+    }
+
+    suspend fun getPerformersList(): List<Performer> {
+        val findFilter = FindFilterType(per_page = Optional.present(-1))
+        val response = apolloClient.query(FindPerformersQuery(filter = Optional.present(findFilter))).execute()
+        return response.data?.findPerformers?.performers?.map {
+            Performer(
+                id = it.id,
+                name = it.name,
+                imageUri = it.image_path.toFullUrl(),
+                sceneCount = it.scene_count
             )
         } ?: emptyList()
     }

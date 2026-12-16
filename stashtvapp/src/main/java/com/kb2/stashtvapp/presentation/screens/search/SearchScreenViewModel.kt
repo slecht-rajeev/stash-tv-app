@@ -18,16 +18,15 @@ package com.kb2.stashtvapp.presentation.screens.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.kb2.stashtvapp.data.entities.SceneList
 import com.kb2.stashtvapp.data.entities.SearchResult
 import com.kb2.stashtvapp.data.repositories.SceneRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -35,39 +34,43 @@ class SearchScreenViewModel @Inject constructor(
     private val sceneRepository: SceneRepository
 ) : ViewModel() {
 
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
     private val _searchState = MutableStateFlow<SearchState>(SearchState.Done(SearchResult()))
     val searchState: StateFlow<SearchState> = _searchState.asStateFlow()
 
-    private var currentQuery = ""
+    private var searchJob: Job? = null
 
     fun query(queryString: String) {
-        currentQuery = queryString
+        _searchQuery.value = queryString
+        searchJob?.cancel()
+
         if (queryString.isBlank()) {
             _searchState.value = SearchState.Done(SearchResult())
             return
         }
-        viewModelScope.launch { postQuery(queryString) }
-    }
 
-    private suspend fun postQuery(queryString: String) {
-        _searchState.value = SearchState.Searching
-        try {
-            val result = sceneRepository.globalSearch(query = queryString, limit = 5)
-            _searchState.value = SearchState.Done(result)
-        } catch (e: Exception) {
-            _searchState.value = SearchState.Error(e.message ?: "Unknown error")
+        searchJob = viewModelScope.launch {
+            delay(300) // Debounce rapid keystrokes so typing is not interrupted
+            _searchState.value = SearchState.Searching
+            try {
+                val result = sceneRepository.globalSearch(query = queryString, limit = 5)
+                _searchState.value = SearchState.Done(result)
+            } catch (e: Exception) {
+                _searchState.value = SearchState.Error(e.message ?: "Unknown error")
+            }
         }
     }
 
     fun fetchAll(category: String) {
-        if (currentQuery.isBlank()) return
+        val q = _searchQuery.value
+        if (q.isBlank()) return
+        searchJob?.cancel()
         viewModelScope.launch {
             _searchState.value = SearchState.Searching
             try {
-                // Fetch with large limit for the specific request
-                // In a more complex app, we might only fetch the specific category.
-                // For now, let's fetch all categories with a high limit if one is clicked.
-                val result = sceneRepository.globalSearch(query = currentQuery, limit = 100)
+                val result = sceneRepository.globalSearch(query = q, limit = 100)
                 _searchState.value = SearchState.Done(result, expandedCategory = category)
             } catch (e: Exception) {
                 _searchState.value = SearchState.Error(e.message ?: "Unknown error")
@@ -76,8 +79,9 @@ class SearchScreenViewModel @Inject constructor(
     }
 
     fun resetExpansion() {
-        if (currentQuery.isBlank()) return
-        query(currentQuery)
+        val q = _searchQuery.value
+        if (q.isBlank()) return
+        query(q)
     }
 }
 
